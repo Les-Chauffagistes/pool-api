@@ -1,26 +1,43 @@
-# Secrets locaux : ne jamais les envoyer dans le contexte de build
+# Base commune à tous les services Python : garder ce bloc identique d'un dépôt à l'autre.
+# Les Dockerfiles copient une liste explicite de fichiers ; ce fichier sert surtout à
+# alléger le contexte de build et à ne jamais y envoyer de secrets locaux.
+
+# Secrets locaux
 .env
 .env.*
 !.env.example
 
+# VCS, CI, IDE, outils
 .git
 .github
 .idea
-.pytest_cache
-.openapi-generator
-.openapi-generator-ignore
-**/__pycache__
-*.pyc
+.vscode
+.claude
+.sonarlint
+
+# Environnements et caches Python
 venv
 .venv
+**/__pycache__
+*.py[cod]
+.pytest_cache
+.coverage
+coverage.xml
+htmlcov
 
-# Outillage de dev, inutile à l'exécution
-vendor
+# Dev / tests / qualité
 tests
-scripts
-Makefile
-compose.yaml
-openapi.yaml
 sonar-project.properties
+sonar.sh
+docker-compose*.y*ml
+compose*.y*ml
 Dockerfile
 .dockerignore
+
+# Spécifique pool-api : outillage de dev, inutile à l'exécution
+vendor
+scripts
+Makefile
+openapi.yaml
+.openapi-generator
+.openapi-generator-ignore
