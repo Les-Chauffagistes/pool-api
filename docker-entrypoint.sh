@@ -1,13 +1,15 @@
 #!/bin/sh
-set -e
+# Entrypoint commun aux services Python : lit les secrets Swarm (/run/secrets), construit
+# les variables d'environnement dérivées, puis remplace le shell par la commande (CMD)
+# pour que l'application soit PID 1 et reçoive le SIGTERM de `docker stop`.
+set -eu
 
-export DB_PASSWORD=$(cat /run/secrets/db_password)
+DB_PASSWORD=$(cat /run/secrets/db_password)
 export DATABASE_URL="postgresql://${DB_USER}:${DB_PASSWORD}@${DB_HOST}:5432/${DB_NAME}"
-export API_KEY=$(cat /run/secrets/pool_api_password)
+API_KEY=$(cat /run/secrets/pool_api_password)
+export API_KEY
 
-export HISTORY_DB_PASSWORD=$(cat /run/secrets/history_db_password)
+HISTORY_DB_PASSWORD=$(cat /run/secrets/history_db_password)
 export HISTORY_DATABASE_URL="postgresql://${HISTORY_DB_USER}:${HISTORY_DB_PASSWORD}@${HISTORY_DB_HOST}:5432/${HISTORY_DB_NAME}"
 
-
-# pas d'access log uvicorn : RequestLoggingMiddleware logge déjà chaque requête
-exec uvicorn pool_api.main:app --no-access-log --host 0.0.0.0 --port ${SERVER_PORT:-8000}
+exec "$@"
