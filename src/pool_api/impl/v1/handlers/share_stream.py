@@ -25,6 +25,7 @@ from pool_api.impl.v1.services.share_hub import (
     ShareHub,
     Subscriber,
     TooManyClients,
+    Watermark,
     format_cursor,
     parse_cursor,
     share_event,
@@ -63,12 +64,12 @@ async def _send(ws: Socket, text: str, timeout_s: float) -> None:
 
 async def _replay(
     ws: Socket, hub: ShareHub, sub: Subscriber, cursor: Cursor, head: Cursor, send_timeout_s: float
-) -> tuple[Cursor, datetime | None]:
+) -> tuple[Cursor, Watermark | None]:
     """Rejoue depuis la base, s'abonne au live, puis relit une dernière fois: les shares commités entre-temps
     sont soit dans cette relecture, soit dans la file (les doublons sont écartés par le curseur)."""
     last = cursor
     first = True
-    attached: datetime | None = None
+    attached: Watermark | None = None
     is_attached = False
     while True:
         rows = await hub.dao.fetch_after(last, hub.batch)
@@ -82,7 +83,7 @@ async def _replay(
                 raise OutOfRetention
         for row in rows:
             # le curseur avance aussi sur les shares écartés: le filtre ne crée pas de trou à reprendre
-            if sub.filter.matches(row):
+            if not row.stale and sub.filter.matches(row):
                 await _send(ws, share_event(row), send_timeout_s)
             last = row.cursor
         if len(rows) == hub.batch:

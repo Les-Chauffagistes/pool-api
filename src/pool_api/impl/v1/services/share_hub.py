@@ -2,12 +2,13 @@ import asyncio
 import json
 import logging
 from contextlib import suppress
+from dataclasses import dataclass
 from datetime import datetime
 from typing import Awaitable, Callable
 
 import asyncpg
 
-from pool_api.dao.ShareLog import Cursor, ShareLogDAO, ShareLogRow
+from pool_api.dao.ShareLog import Cursor, ShareLogDAO, ShareLogRow, block_height
 
 logger = logging.getLogger(__name__)
 
@@ -29,14 +30,6 @@ def parse_cursor(value: str) -> Cursor:
     if min(cursor) < 0:
         raise ValueError(value)
     return cursor
-
-
-def block_height(path: str) -> int | None:
-    """Hauteur du bloc: ckpool range les sharelogs dans `<hauteur en hex sur 8 chiffres>/<workinfoid>.sharelog`."""
-    try:
-        return int(path.split("/", 1)[0], 16)
-    except ValueError:
-        return None
 
 
 def share_event(row: ShareLogRow) -> str:
@@ -61,8 +54,16 @@ def share_event(row: ShareLogRow) -> str:
     )
 
 
-def watermark_event(watermark: datetime) -> str:
-    return json.dumps({"type": "watermark", "watermark": watermark.isoformat()})
+@dataclass(frozen=True, slots=True)
+class Watermark:
+    at: datetime
+    closed_below: int | None  # toute hauteur < closed_below est complète; None tant qu'aucun bloc n'est connu
+
+
+def watermark_event(watermark: Watermark) -> str:
+    return json.dumps(
+        {"type": "watermark", "watermark": watermark.at.isoformat(), "closed_below": watermark.closed_below}
+    )
 
 
 class ShareFilter:
@@ -131,7 +132,7 @@ class ShareHub:
         self.reconnect_delay_s = reconnect_delay_s
         self._connect = connect
         self.position: Cursor = (0, 0)
-        self.watermark: datetime | None = None  # dernier émis, jamais en recul
+        self.watermark: Watermark | None = None  # dernier émis, jamais en recul (ni `at`, ni `closed_below`)
         self.listen_sessions = 0
         self._subs: set[Subscriber] = set()
         self._wake = asyncio.Event()
@@ -139,6 +140,7 @@ class ShareHub:
 
     async def start(self) -> None:
         self.position = await self.dao.head()
+        await self.dao.warm_up()
         self._tasks = [
             asyncio.create_task(self._poll_loop(), name="share-hub-poll"),
             asyncio.create_task(self._listen_loop(), name="share-hub-listen"),
@@ -160,7 +162,7 @@ class ShareHub:
     def unsubscribe(self, sub: Subscriber) -> None:
         self._subs.discard(sub)
 
-    def go_live(self, sub: Subscriber) -> tuple[Cursor, datetime | None]:
+    def go_live(self, sub: Subscriber) -> tuple[Cursor, Watermark | None]:
         """Le hub pousse désormais à `sub` tout ce qui suit la position renvoyée, avec le watermark valable à ce point."""
         sub.live = True
         sub.scanned = self.position
@@ -173,8 +175,8 @@ class ShareHub:
                 continue
             if cursor is not None:
                 sub.scanned = cursor
-            if row is not None and not sub.filter.matches(row):
-                continue  # filtré ici: ni file, ni envoi, et le buffer du client n'est pas consommé
+            if row is not None and (row.stale or not sub.filter.matches(row)):
+                continue  # périmé ou filtré ici: ni file, ni envoi, et le buffer du client n'est pas consommé
             try:
                 sub.queue.put_nowait((cursor, text))
             except asyncio.QueueFull:
@@ -192,9 +194,18 @@ class ShareHub:
                 self.position = row.cursor
             if len(rows) < self.batch:
                 break
-        if watermark is not None and (self.watermark is None or watermark > self.watermark):
-            self.watermark = watermark
-            self._broadcast(None, watermark_event(watermark))
+        current = self.watermark
+        if watermark is not None and (current is None or watermark > current.at):
+            current = Watermark(watermark, current.closed_below if current else None)
+        if current is None:
+            return
+        # Après la lecture des shares: l'arrivée des blocs inclut ceux qui viennent d'être lus.
+        closed_below = self.dao.closed_below(current.at)
+        if closed_below is not None and (current.closed_below is None or closed_below > current.closed_below):
+            current = Watermark(current.at, closed_below)
+        if current != self.watermark:
+            self.watermark = current
+            self._broadcast(None, watermark_event(current))
 
     def _on_notify(self, *_) -> None:
         self._wake.set()

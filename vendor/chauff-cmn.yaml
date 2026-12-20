@@ -6,7 +6,7 @@ info:
     Contrats de types partagés entre les microservices Les Chauffagistes.
     Ce fichier est la source de vérité unique : les modèles Python et TypeScript
     sont générés à partir d'ici, ne jamais les éditer à la main.
-paths: {}
+paths: { }
 components:
   schemas:
     ApiError:
@@ -680,7 +680,7 @@ components:
           default: share
         share_id:
           type: string
-          example: debian:000ed6bd/6ab2eef0000145f3.sharelog:1923,
+          example: ckpool-A:000ed6bd/6ab2eef0000145f3.sharelog:1923,
         epoch:
           type: integer
           example: 1
@@ -689,7 +689,7 @@ components:
           example: 20773258
         instance:
           type: string
-          example: debian
+          example: ckpool-A
           description: The instance name of the pool server where the share was submitted
         created_at:
           type: string
@@ -751,3 +751,32 @@ components:
       required:
         - type
         - watermark
+    BestShareEvent:
+      type: object
+      properties:
+        month:
+          type: string
+          format: date
+          example: "2026-10-01"
+        address:
+          type: string
+          example: bc1qqp9zq4an6nyzhcspz2xfmkcf8rj0p6w94a5gyeu2a7rghxjhnqqsvymz5m
+        workername:
+          type: string
+          example: bc1qqp9zq4an6nyzhcspz2xfmkcf8rj0p6w94a5gyeu2a7rghxjhnqqsvymz5m.Heatman
+        bestdiff:
+          type: number
+          example: 2026986.923
+        previous_bestdiff:
+          type: number
+          example: 2026986.923
+          nullable: true
+        pool_instance:
+          type: string
+          example: ckpool-A
+      required:
+        - month
+        - address
+        - workername
+        - bestdiff
+        - previous_bestdiff

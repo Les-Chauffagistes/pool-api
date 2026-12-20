@@ -290,9 +290,9 @@ charset-normalizer==3.5.2 \
     --hash=sha256:fd1fbe0f116b6e55da77aca2c6ddcddcfac2186cbf78bdebf40fc156efca389d \
     --hash=sha256:fe9753dfee015c570d73df76f899f18444d41388bffcde097deba51c4fadbb9f
     # via requests
-chauff-cmn==0.4.26 \
-    --hash=sha256:57c49209ab3791915288bac42576f605e22263c5b567ad7d55eb8610fc746b74 \
-    --hash=sha256:b5e5c92ee520895bde44f58b83326bcea764aecde95821f71ea0427d22d39427
+chauff-cmn==0.4.32 \
+    --hash=sha256:01acf698618e495b97481a990386513643bb6812c9fc4d19859eab15d344f172 \
+    --hash=sha256:eaf4fee9532d9d94cf8f83ddb39f1e3f2f18e15d4cbd88afe22bc3fab0a34a71
     # via -r requirements.in
 click==8.5.0 \
     --hash=sha256:255bc9599cf7748b4b1a446ccc735421bd08a2ae529a8b88597d3de5664ee360 \

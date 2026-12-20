@@ -51,7 +51,7 @@ async def pg(postgres_url):
     await pool.close()
 
 
-async def ship(pg, n: int, instance="ckpool01", epoch=None, watermark=None) -> int:
+async def ship(pg, n: int, instance="ckpool01", epoch=None, watermark=None, height=1, start=0) -> int:
     """Comme ShareLogDAO.ship du share_shipper: seq sous verrou de share_seq, NOTIFY au commit."""
     async with pg.acquire() as c, c.transaction():
         e, last = await c.fetchrow("UPDATE share_seq SET v = v + $1 WHERE id = 1 RETURNING epoch, v", n)
@@ -60,7 +60,7 @@ async def ship(pg, n: int, instance="ckpool01", epoch=None, watermark=None) -> i
             await c.execute(
                 """INSERT INTO share_log (epoch, seq, created_at, pool_instance, path, byte_offset, workinfoid,
                    username, workername, diff, sdiff, result) VALUES ($1,$2,$3,$4,$5,$6,1,'u','w',1,2,true)""",
-                e, seq, NOW + timedelta(seconds=seq), instance, "0001/a.sharelog", seq * 10,
+                e, seq, NOW + timedelta(seconds=start + seq), instance, f"{height:08x}/a.sharelog", seq * 10,
             )
         if watermark:
             await c.execute(
@@ -231,3 +231,26 @@ async def test_fetch_after_with_a_single_epoch_does_not_look_further(pg):
     dao = ShareLogDAO(pg)
     assert [r.seq for r in await dao.fetch_after((1, 0), 100)] == [1, 2, 3]
     assert await dao.fetch_after((1, 3), 100) == []
+
+
+async def test_fetch_after_marks_shares_of_a_previous_block_stale_and_warm_up_survives_restart(pg):
+    await ship(pg, 2, height=100)  # seq 1-2, created NOW+1..2
+    await ship(pg, 2, height=101)  # seq 3-4, created NOW+3..4: le bloc 101 arrive à NOW+3
+    await ship(pg, 2, height=100)  # seq 5-6, created NOW+5..6: tardifs
+    dao = ShareLogDAO(pg)
+    await dao.warm_up()
+    rows = await dao.fetch_after((1, 0), 100)
+    assert [(r.seq, r.height, r.stale) for r in rows] == [
+        (1, 100, False), (2, 100, False), (3, 101, False), (4, 101, False), (5, 100, True), (6, 100, True),
+    ]
+    # tous les rangs sont rendus (seq gapless), même en tronçonnant par lots
+    assert [r.seq for r in await dao.fetch_after((1, 4), 1)] == [5]
+    # un DAO neuf (redémarrage) apprend l'arrivée des blocs par warm_up, sans relire les shares périmés
+    fresh = ShareLogDAO(pg)
+    assert [r.stale for r in await fresh.fetch_after((1, 4), 100)] == [False, False]  # sans warm_up: rien n'est connu
+    fresh = ShareLogDAO(pg)
+    await fresh.warm_up()
+    assert [r.stale for r in await fresh.fetch_after((1, 4), 100)] == [True, True]
+    assert fresh.closed_below(NOW + timedelta(seconds=2)) == 100
+    assert fresh.closed_below(NOW + timedelta(seconds=3)) == 101
+    assert fresh.closed_below(NOW) is None

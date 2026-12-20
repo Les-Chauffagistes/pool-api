@@ -260,6 +260,73 @@ async def test_watermark_follows_shares_and_never_regresses():
     await stop(task, ws)
 
 
+async def test_late_share_of_a_previous_block_is_skipped_live_and_in_replay():
+    dao = FakeDAO()
+    hub = await new_hub(dao)
+    ws = FakeWS()
+    task = run(hub, ws, None)
+    await ws.wait_for(lambda: "hello" in ws.types())
+    dao.add(make_row(1, height=100), make_row(2, height=101))
+    await hub.pump()
+    await ws.wait_for(lambda: ws.seqs() == [1, 2])
+
+    # créé après l'arrivée du bloc 101: périmé; le suivant (bloc 101) passe
+    dao.add(make_row(3, height=100), make_row(4, height=101))
+    await hub.pump()
+    await ws.wait_for(lambda: ws.seqs() == [1, 2, 4])
+    assert hub.position == (1, 4)  # le curseur avance sur le share écarté
+
+    replay = FakeWS()
+    task2 = run(hub, replay, (1, 0))
+    await replay.wait_for(lambda: replay.seqs() == [1, 2, 4])  # même résultat qu'en live
+    await stop(task, ws)
+    await stop(task2, replay)
+
+
+async def test_share_created_before_the_new_block_is_kept_even_if_shipped_after():
+    dao = FakeDAO([make_row(1, height=101, created_at=T0 + timedelta(seconds=10))])
+    hub = await new_hub(dao)
+    rows = await dao.fetch_after((1, 0), 10)
+    assert [r.stale for r in rows] == [False]
+    dao.add(make_row(2, height=100, created_at=T0 + timedelta(seconds=9)))  # créé avant l'arrivée de 101
+    dao.add(make_row(3, height=100, created_at=T0 + timedelta(seconds=11)))  # créé après
+    rows = await dao.fetch_after((1, 1), 10)
+    assert [(r.seq, r.stale) for r in rows] == [(2, False), (3, True)]
+
+
+async def test_replay_over_a_stale_share_is_not_an_out_of_retention_gap():
+    # le premier share après le curseur est périmé: le seq reste gapless, ce n'est pas un 4410
+    dao = FakeDAO([make_row(1, height=101), make_row(2, height=100), make_row(3, height=101)])
+    hub = await new_hub(dao)
+    await dao.fetch_after((1, 0), 10)  # le hub a vu le bloc 101
+    ws = FakeWS()
+    task = run(hub, ws, (1, 1))
+    await ws.wait_for(lambda: ws.seqs() == [3])
+    assert ws.closed is None
+    await stop(task, ws)
+
+
+async def test_watermark_carries_closed_below_and_never_regresses():
+    dao = FakeDAO()
+    hub = await new_hub(dao)
+    ws = FakeWS()
+    task = run(hub, ws, None)
+    await ws.wait_for(lambda: "hello" in ws.types())
+
+    dao.watermark_value = T0 + timedelta(seconds=1)  # le bloc 101 (arrivé à T0+2) n'est pas encore couvert
+    dao.add(make_row(1, height=100), make_row(2, height=101), make_row(3, height=100))
+    await hub.pump()
+    dao.watermark_value = T0 + timedelta(seconds=2)  # 101 couvert: tout bloc < 101 est clos
+    await hub.pump()
+    await ws.wait_for(lambda: ws.types().count("watermark") == 2)
+    marks = [(e["watermark"], e["closed_below"]) for e in ws.events if e["type"] == "watermark"]
+    assert marks == [
+        ((T0 + timedelta(seconds=1)).isoformat(), 100),
+        ((T0 + timedelta(seconds=2)).isoformat(), 101),
+    ]
+    await stop(task, ws)
+
+
 async def test_watermark_is_read_before_shares():
     dao = FakeDAO([make_row(1)])
     hub = await new_hub(dao)

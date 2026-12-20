@@ -2,7 +2,7 @@ import asyncio
 import json
 from datetime import datetime, timedelta, timezone
 
-from pool_api.dao.ShareLog import Cursor, ShareLogRow
+from pool_api.dao.ShareLog import Cursor, HeightTracker, ShareLogRow
 
 T0 = datetime(2026, 1, 1, tzinfo=timezone.utc)
 
@@ -13,13 +13,15 @@ def make_row(
     instance: str = "ckpool01",
     username: str | None = "bc1quser",
     workername: str | None = "rig1",
+    height: int = 0xABCD,
+    created_at: datetime | None = None,
 ) -> ShareLogRow:
     return ShareLogRow(
         epoch=epoch,
         seq=seq,
-        created_at=T0 + timedelta(seconds=seq),
+        created_at=created_at or T0 + timedelta(seconds=seq),
         pool_instance=instance,
-        path=f"0000abcd/{instance}.sharelog",
+        path=f"{height:08x}/{instance}.sharelog",
         byte_offset=seq * 100,
         workinfoid=7,
         username=username,
@@ -36,13 +38,21 @@ class FakeDAO:
         self.rows = rows or []
         self.watermark_value: datetime | None = None
         self.calls: list[str] = []
+        self.heights = HeightTracker()
 
     def add(self, *rows: ShareLogRow) -> None:
         self.rows.extend(rows)
 
     async def fetch_after(self, cursor: Cursor, limit: int) -> list[ShareLogRow]:
         self.calls.append("fetch")
-        return sorted((r for r in self.rows if r.cursor > cursor), key=lambda r: r.cursor)[:limit]
+        rows = sorted((r for r in self.rows if r.cursor > cursor), key=lambda r: r.cursor)[:limit]
+        return self.heights.annotate(rows)
+
+    async def warm_up(self) -> None:
+        self.calls.append("warm_up")
+
+    def closed_below(self, watermark: datetime) -> int | None:
+        return self.heights.closed_below(watermark)
 
     async def head(self) -> Cursor:
         return max((r.cursor for r in self.rows), default=(1, 0))
