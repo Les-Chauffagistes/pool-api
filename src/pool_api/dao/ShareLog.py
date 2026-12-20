@@ -34,22 +34,35 @@ class ShareLogDAO:
         self.pg = pg
 
     async def fetch_after(self, cursor: Cursor, limit: int) -> list[ShareLogRow]:
+        """Les `limit` premiers shares strictement après `cursor`, dans l'ordre (epoch, seq)."""
+        epoch, seq = cursor
+        # D'abord l'epoch du curseur, avec une borne simple sur seq: TimescaleDB la pousse vers l'index de chaque chunk.
+        # La forme `epoch > $1 OR (epoch = $1 AND seq > $2)` fait parcourir l'index de tous les anciens chunks
+        # (mesuré en staging: 32 s pour un lot de 1000 à 4 h de retard, 0,9 s sans le OR) et plafonnait le replay à
+        # ~50 seq/s. `(epoch, seq) > ($1, $2)` n'est pas poussé vers le filtrage des blocs compressés non plus.
+        rows = await self._select("epoch = $1 AND seq > $2", "seq", limit, epoch, seq)
+        if len(rows) < limit:
+            # L'epoch du curseur est épuisée. Une epoch plus récente n'existe que si share_seq l'a incrémentée
+            # (à la main, après un failover): une ligne à lire, au lieu d'une requête sur toute la table à chaque poll.
+            head_epoch = await self.pg.fetchval("SELECT epoch FROM share_seq WHERE id = 1")
+            if head_epoch is not None and head_epoch > epoch:
+                rows += await self._select("epoch > $1", "epoch, seq", limit - len(rows), epoch)
+        return [ShareLogRow(**dict(r)) for r in rows]
+
+    async def _select(self, where: str, order: str, limit: int, *params):
         # raw n'est volontairement pas lu: il n'est jamais exposé.
-        # Comparaison de tuple volontairement développée: `(epoch, seq) > ($1, $2)` n'est pas poussée
-        # vers le filtrage des blocs compressés de TimescaleDB et force la décompression des anciens chunks.
-        rows = await self.pg.fetch(
-            """
+        return await self.pg.fetch(
+            f"""
             SELECT epoch, seq, created_at, pool_instance, path, byte_offset, workinfoid, username,
                    workername, diff, sdiff, result, parse_error
             FROM share_log
-            WHERE epoch > $1 OR (epoch = $1 AND seq > $2)
-            ORDER BY epoch, seq
-            LIMIT $3
+            WHERE {where}
+            ORDER BY {order}
+            LIMIT ${len(params) + 1}
             """,
-            *cursor,
+            *params,
             limit,
         )
-        return [ShareLogRow(**dict(r)) for r in rows]
 
     async def head(self) -> Cursor:
         """Dernier (epoch, seq) attribué, d'après share_seq."""

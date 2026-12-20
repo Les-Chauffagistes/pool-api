@@ -205,3 +205,29 @@ async def test_websocket_end_to_end(pg, postgres_url):
         await serving
         set_container(None)
         await hub.stop()
+
+
+async def test_fetch_after_orders_across_epochs_and_respects_the_limit(pg):
+    await ship(pg, 5)  # epoch 1, seq 1..5
+    async with pg.acquire() as c:
+        await c.execute("UPDATE share_seq SET epoch = 2, v = 0")  # failover: nouvelle epoch, seq repart
+    await ship(pg, 4, instance="ckpool02")  # epoch 2, seq 1..4
+    dao = ShareLogDAO(pg)
+
+    def cursors(rows):
+        return [r.cursor for r in rows]
+
+    assert cursors(await dao.fetch_after((1, 0), 100)) == [(1, 1), (1, 2), (1, 3), (1, 4), (1, 5), (2, 1), (2, 2), (2, 3), (2, 4)]
+    assert cursors(await dao.fetch_after((1, 3), 100)) == [(1, 4), (1, 5), (2, 1), (2, 2), (2, 3), (2, 4)]
+    assert cursors(await dao.fetch_after((1, 4), 2)) == [(1, 5), (2, 1)]  # le lot enjambe l'epoch
+    assert cursors(await dao.fetch_after((1, 1), 2)) == [(1, 2), (1, 3)]  # lot plein: l'epoch suivante n'est pas lue
+    assert cursors(await dao.fetch_after((2, 2), 100)) == [(2, 3), (2, 4)]
+    assert await dao.fetch_after((2, 4), 100) == []
+    assert await dao.fetch_after((3, 0), 100) == []  # curseur d'une epoch qui n'existe pas encore
+
+
+async def test_fetch_after_with_a_single_epoch_does_not_look_further(pg):
+    await ship(pg, 3)
+    dao = ShareLogDAO(pg)
+    assert [r.seq for r in await dao.fetch_after((1, 0), 100)] == [1, 2, 3]
+    assert await dao.fetch_after((1, 3), 100) == []
