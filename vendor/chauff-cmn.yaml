@@ -748,6 +748,11 @@ components:
           type: string
           format: date-time
           example: 2026-10-21T12:20:51.262066+00:00
+        closed_below:
+          type: integer
+          nullable: true
+          example: 972480
+          description: All shares submitted for a block height lower than this value are already submitted ore are stale
       required:
         - type
         - watermark
