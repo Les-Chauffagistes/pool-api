@@ -2,7 +2,7 @@ import asyncio
 import logging
 import time
 from contextlib import suppress
-from datetime import datetime
+from datetime import datetime, timezone
 
 # pyrefly: ignore [missing-source-for-stubs]
 from aiofiles import open
@@ -62,7 +62,7 @@ class PingMonitor:
         hosts = await asyncio.gather(*(self._probe_host(h) for h in self._hosts))
         online = sum(h.online for h in hosts)
         self._latest = PoolPing(
-            updated_at=datetime.now().isoformat(),
+            updated_at=datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z"),
             total=len(hosts),
             online=online,
             offline=len(hosts) - online,

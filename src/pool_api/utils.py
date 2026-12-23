@@ -24,25 +24,20 @@ def from_string_to_number(value: str) -> int:
 
 
 def from_number_to_string(value: float) -> str:
-    def try_round(value: float | int):
-        if round(value) == value:
-            return int(value)
-        return value
-
     if value < 1e3:
-        return f"{value}"
-    elif value < 1e6:
-        return f"{try_round(value / 1e3)} K"
-    elif value < 1e9:
-        return f"{try_round(value / 1e6)} M"
-    elif value < 1e12:
-        return f"{try_round(value / 1e9)} G"
-    elif value < 1e15:
-        return f"{try_round(value / 1e12)} T"
-    elif value < 1e18:
-        return f"{try_round(value / 1e15)} P"
-    else:
-        return f"{try_round(value / 1e18)} E"
+        return str(int(value))
+
+    units = "KMGTPE"
+    index = -1
+    while value >= 1e3 and index < len(units) - 1:
+        value /= 1e3
+        index += 1
+
+    text = f"{value:.3g}"
+    if float(text) >= 1e3 and index < len(units) - 1:
+        text = f"{float(text) / 1e3:.3g}"
+        index += 1
+    return f"{text}{units[index]}"
 
 
 def format_bitcoin_subversion(version: int) -> str:

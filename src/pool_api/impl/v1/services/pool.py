@@ -231,7 +231,7 @@ class PoolService:
 
     async def get_hashrate(self) -> list[PoolHashrateRecord]:
         return [PoolHashrateRecord(
-            date = row["date"].isoformat(),
+            date = row["date"].strftime("%Y-%m-%d"),
             hashrate = int(row["hashrate"])
         ) for row in await self.history_dao.get_hashrate()]
 

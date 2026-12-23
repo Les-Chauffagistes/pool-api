@@ -149,9 +149,9 @@ async def test_get_primary_pool_stat_maps_and_formats():
     assert pool.runtime.runtime == 3600
     assert pool.runtime.lastupdate == int(datetime(2026, 1, 1, tzinfo=timezone.utc).timestamp())
     assert (pool.runtime.users, pool.runtime.workers, pool.runtime.idle, pool.runtime.disconnected) == (5, 9, 1, 2)
-    assert pool.hashrates.hashrate1m == "1.5 K"
-    assert pool.hashrates.hashrate5m == "2 M"
-    assert pool.hashrates.hashrate1hr == "4 G"
+    assert pool.hashrates.hashrate1m == "1.5K"
+    assert pool.hashrates.hashrate5m == "2M"
+    assert pool.hashrates.hashrate1hr == "4G"
     assert pool.shares.accepted == 100 and pool.shares.sps1h == 0.4
 
 
@@ -164,7 +164,7 @@ async def test_get_primary_pool_stat_formats_fractional_hashrates():
     service = make_service()
     service.pool_stat_dao = Fractional()
     pool = await service.get_primary_pool_stat()
-    assert (pool.hashrates.hashrate1m, pool.hashrates.hashrate5m) == ("1.2345675 M", "999.5")
+    assert (pool.hashrates.hashrate1m, pool.hashrates.hashrate5m) == ("1.23M", "999")
 
 
 async def test_get_primary_node_stat_converts_prometheus_values():
@@ -177,10 +177,10 @@ async def test_get_primary_node_stat_converts_prometheus_values():
 async def test_get_user_stats_maps_workers_and_bestever():
     stats = await make_service(users=FakeUsersDAO(user=user_row())).get_user_stats("bc1qaddr")
     assert stats.address == "bc1qaddr"
-    assert stats.global_stats.hashrate1m == "1 K"
-    assert stats.global_stats.hashrate5m == "2 M"
+    assert stats.global_stats.hashrate1m == "1K"
+    assert stats.global_stats.hashrate5m == "2M"
     [worker] = stats.workers
-    assert worker.hashrate1hr == "3 K" and worker.bestever == worker.bestshare == 77
+    assert worker.hashrate1hr == "3K" and worker.bestever == worker.bestshare == 77
 
 
 async def test_get_user_stats_unknown_address_raises_not_found():
@@ -203,10 +203,10 @@ async def test_get_pings_prefers_latest_then_refreshes():
 
 def test_format_data_hashrates_formats_pool_users_and_workers():
     out = PoolService._format_data_hashrates(raw_data())
-    assert out["pool"]["hashrates"]["hashrate5m"] == "2 M"
-    assert out["pool"]["hashrates"]["hashrate6hr"] == "5 G"
-    assert out["users"]["bc1q"]["hashrate1m"] == "1.5 K"
-    assert out["users"]["bc1q"]["worker"][0]["hashrate1m"] == "1 K"
+    assert out["pool"]["hashrates"]["hashrate5m"] == "2M"
+    assert out["pool"]["hashrates"]["hashrate6hr"] == "5G"
+    assert out["users"]["bc1q"]["hashrate1m"] == "1.5K"
+    assert out["users"]["bc1q"]["worker"][0]["hashrate1m"] == "1K"
     assert out["repartition"] == raw_data()["repartition"]
 
 

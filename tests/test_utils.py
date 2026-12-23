@@ -7,18 +7,22 @@ from pool_api.utils import format_bitcoin_subversion, from_number_to_string, fro
     "value, expected",
     [
         (0, "0"),
-        (12.5, "12.5"),
+        (0.0, "0"),
+        (12.5, "12"),
         (999, "999"),
-        (1_000, "1 K"),
-        (1_500, "1.5 K"),
-        (999_999, "999.999 K"),
-        (1_000_000, "1 M"),
-        (2_500_000, "2.5 M"),
-        (1e9, "1 G"),
-        (1e12, "1 T"),
-        (3.2e15, "3.2 P"),
-        (1e18, "1 E"),
-        (5e19, "50 E"),
+        (1_000, "1K"),
+        (1_500, "1.5K"),
+        (999_999, "1M"),
+        (1_000_000, "1M"),
+        (2_500_000, "2.5M"),
+        (730e6, "730M"),
+        (43.7919e12, "43.8T"),
+        (39e12, "39T"),
+        (999.6e12, "1P"),
+        (1.15311e15, "1.15P"),
+        (3.2e15, "3.2P"),
+        (1e18, "1E"),
+        (5e19, "50E"),
     ],
 )
 def test_from_number_to_string(value, expected):
@@ -50,7 +54,7 @@ def test_from_string_to_number_rejects_invalid(value):
 
 @pytest.mark.parametrize("value", [1_000, 1_500_000, 2_000_000_000, 4 * 10**12])
 def test_round_trip(value):
-    assert from_string_to_number(from_number_to_string(value).replace(" ", "")) == value
+    assert from_string_to_number(from_number_to_string(value)) == value
 
 
 @pytest.mark.parametrize(

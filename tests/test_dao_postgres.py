@@ -111,7 +111,7 @@ async def test_get_top_masks_addresses_ranks_and_limits_to_ten(pg):
 
     assert len(top.top_hashrate) == len(top.top_best_shares) == 10
     first = top.top_hashrate[0]
-    assert first.address == "bc1qt…11"  # 5 premiers caractères + … + 2 derniers
+    assert first.address == "bc1qt...11"  # 5 premiers caractères + ... + 2 derniers
     assert first.total_hashrate1hr == 2011  # somme des instances
     assert [t.total_hashrate1hr for t in top.top_hashrate] == sorted(
         (t.total_hashrate1hr for t in top.top_hashrate), reverse=True
